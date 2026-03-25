@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>2026 District Analytics | Nexus Live</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #000000;
+    --surface: #111111;
+    --accent: #ffffff;
+    --subtle: #666666;
+    --border: #222222;
+    --gold: #f5c518;
+    --nexus: #00ff88;
+    --red: #ff3e3e;
+    --blue: #3e86ff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--accent); font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+
+  /* LIVE STATUS BAR */
+  .live-bar {
+    background: #0a0a0a; border-bottom: 1px solid var(--border);
+    padding: 10px 5%; display: flex; justify-content: space-between;
+    align-items: center; font-family: 'IBM Plex Mono'; font-size: 0.7rem; position: sticky; top: 0; z-index: 300;
+  }
+
+  /* NAVIGATION */
+  nav {
+    display: flex; gap: 30px; padding: 20px 5%; background: var(--surface);
+    border-bottom: 1px solid var(--border); position: sticky; top: 37px; z-index: 200;
+  }
+  nav a { color: var(--subtle); text-decoration: none; font-family: 'IBM Plex Mono'; font-size: 0.75rem; text-transform: uppercase; cursor: pointer; }
+  nav a.active { color: var(--gold); border-bottom: 1px solid var(--gold); }
+
+  /* VIEWS */
+  .view { display: none; padding: 40px 5% 100px 5%; }
+  .view.active { display: block; }
+
+  /* TEAM GRID */
+  .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); }
+  .team-card { background: var(--bg); padding: 30px; cursor: pointer; transition: 0.2s; }
+  .team-card:hover { background: var(--surface); }
+
+  /* MATCH CARDS */
+  .match-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+  .match-card { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .match-card.queuing { border-color: var(--nexus); box-shadow: 0 0 15px rgba(0, 255, 136, 0.1); }
+  
+  .m-header { padding: 10px 15px; background: #1a1a1a; font-family: 'IBM Plex Mono'; font-size: 0.7rem; display: flex; justify-content: space-between; }
+  .alliance { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; padding: 12px 15px; font-family: 'IBM Plex Mono'; }
+  .red-side { border-left: 4px solid var(--red); background: rgba(255, 62, 62, 0.05); }
+  .blue-side { border-left: 4px solid var(--blue); background: rgba(62, 134, 255, 0.05); }
+  .teams { font-weight: 700; font-size: 1.1rem; }
+  
+  .nexus-footer { padding: 8px 15px; font-size: 0.65rem; font-family: 'IBM Plex Mono'; border-top: 1px solid #1a1a1a; display: flex; justify-content: space-between; }
+
+  /* OVERLAY */
+  #overlay { position: fixed; inset: 0; background: var(--bg); z-index: 1000; display: none; padding: 60px 10%; overflow-y: auto; }
+  .close-btn { background: none; border: 1px solid var(--border); color: white; padding: 10px 20px; cursor: pointer; margin-bottom: 40px; font-family: 'IBM Plex Mono'; }
+  .stat-box { border-top: 1px solid var(--border); padding-top: 20px; }
+  .stat-val { font-size: 3.5rem; font-weight: 800; line-height: 1; }
+  .stat-lbl { font-family: 'IBM Plex Mono'; font-size: 0.7rem; color: var(--subtle); text-transform: uppercase; margin-top: 5px; }
+</style>
+</head>
+<body>
+
+<div class="live-bar">
+  <div><span style="color:var(--nexus)">●</span> NEXUS_LIVE: <span id="nexusStatus">SYNCING</span></div>
+  <div id="lastSync" style="color:var(--subtle)">--:--:--</div>
+</div>
+
+<nav>
+  <a onclick="showView('home')" id="nav-home" class="active">Teams</a>
+  <a onclick="showView('epa')" id="nav-epa">EPA Rank</a>
+  <a onclick="showView('auton')" id="nav-auton">Auton Rank</a>
+  <a onclick="showView('matches')" id="nav-matches">Live Matches</a>
+</nav>
+
+<div id="home" class="view active">
+  <header><h1>Troy District</h1><p>2026 Season Hub</p></header>
+  <div class="team-grid" id="grid-home">Loading event teams...</div>
+</div>
+
+<div id="epa" class="view"><header><h1>EPA Rankings</h1></header><div class="team-grid" id="grid-epa"></div></div>
+<div id="auton" class="view"><header><h1>Auton Rankings</h1></header><div class="team-grid" id="grid-auton"></div></div>
+
+<div id="matches" class="view">
+  <header><h1>Live Schedule</h1><p>Nexus Real-Time Feed // 2026mimar</p></header>
+  <div id="matchGrid" class="match-container"></div>
+</div>
+
+<div id="overlay">
+  <button class="close-btn" onclick="closeProfile()">ESC // BACK_TO_LIST</button>
+  <div id="profileContent"></div>
+</div>
+
+<script>
+const EVENT_KEY = "2026mitry"; 
+const MATCH_EVENT = "2026mimar";
+const NEXUS_KEY = "kKCZI9OpvTMBVKMROuhNCYXxevk";
+const PROXY = "https://corsproxy.io/?";
+const STAT_API = "https://api.statbotics.io/v3";
+const NEXUS_URL = "https://frc.nexus/api/v1";
+
+let eventTeams = [];
+let nexusMatches = [];
+
+async function init() {
+  try {
+    // Load Statbotics Team Data
+    const res = await fetch(`${PROXY}${encodeURIComponent(`${STAT_API}/team_events?event=${EVENT_KEY}`)}`);
+    eventTeams = await res.json();
+    renderGrids('home');
+    
+    // Load Nexus Schedule
+    updateNexus();
+    setInterval(updateNexus, 45000); 
+  } catch(e) { console.error("Initialization Error"); }
+}
+
+async function updateNexus() {
+  const nRes = await fetch(`${PROXY}${encodeURIComponent(`${NEXUS_URL}/event/${MATCH_EVENT}`)}`, {
+    headers: { "Nexus-Api-Key": NEXUS_KEY }
+  });
+  const data = await nRes.json();
+  nexusMatches = data.matches;
+  document.getElementById('nexusStatus').innerText = data.nowQueuing || "STANDBY";
+  document.getElementById('lastSync').innerText = new Date().toLocaleTimeString();
+  if (document.getElementById('matches').classList.contains('active')) renderMatches();
+}
+
+function renderGrids(viewId) {
+  let sorted = [...eventTeams];
+  if (viewId === 'epa') sorted.sort((a,b) => b.epa.total_points.mean - a.epa.total_points.mean);
+  if (viewId === 'auton') sorted.sort((a,b) => b.epa.breakdown.auto_points - a.epa.breakdown.auto_points);
+
+  const container = document.getElementById(`grid-${viewId}`);
+  if (!container) return;
+  container.innerHTML = '';
+
+  sorted.forEach(t => {
+    const card = document.createElement('div');
+    card.className = 'team-card';
+    card.onclick = () => openProfile(t.team);
+    card.innerHTML = `
+      <div style="font-family:'IBM Plex Mono'; color:var(--gold); font-size:0.7rem">#${t.team}</div>
+      <div style="font-weight:800; font-size:1.5rem; margin-bottom:15px">${t.team_name}</div>
+      <div style="display:flex; gap:25px">
+        <div><div class="stat-lbl">EPA</div><div style="font-family:'IBM Plex Mono'">${t.epa.total_points.mean.toFixed(1)}</div></div>
+        <div><div class="stat-lbl">AUTO</div><div style="font-family:'IBM Plex Mono'">${t.epa.breakdown.auto_points.toFixed(1)}</div></div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+async function renderMatches() {
+  const grid = document.getElementById('matchGrid');
+  grid.innerHTML = '';
+
+  for (const nm of nexusMatches) {
+    if (!nm.label.includes("Qualification")) continue;
+    
+    const qNum = nm.label.split(' ')[1];
+    const card = document.createElement('div');
+    card.className = 'match-card' + (nm.status === "Now queuing" ? " queuing" : "");
+
+    // Only fetch Win Prob if Statbotics has the match
+    let winProbStr = "";
+    try {
+      const sRes = await fetch(`${PROXY}${encodeURIComponent(`${STAT_API}/match/${MATCH_EVENT}_qm${qNum}`)}`);
+      const sData = await sRes.json();
+      if(sData && sData.epa_win_prob) winProbStr = `<span style="color:var(--gold)">WIN PROB: ${(sData.epa_win_prob*100).toFixed(0)}% RED</span>`;
+    } catch(e) {}
+
+    const estTime = nm.times?.estimatedStartTime ? new Date(nm.times.estimatedStartTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : "TBD";
+
+    card.innerHTML = `
+      <div class="m-header"><span>${nm.label.toUpperCase()}</span>${winProbStr}</div>
+      <div class="alliance red-side">
+        <div class="teams">${nm.redTeams.join(' ')}</div>
+        <div style="text-align:right; font-weight:900">${nm.redScore !== null ? nm.redScore : '-'}</div>
+      </div>
+      <div class="alliance blue-side">
+        <div class="teams">${nm.blueTeams.join(' ')}</div>
+        <div style="text-align:right; font-weight:900">${nm.blueScore !== null ? nm.blueScore : '-'}</div>
+      </div>
+      <div class="nexus-footer">
+        <span>EST_START: ${estTime}</span>
+        <span style="color:var(--nexus)">${nm.status.toUpperCase()}</span>
+      </div>
+    `;
+    grid.appendChild(card);
+  }
+}
+
+function openProfile(num) {
+  const t = eventTeams.find(x => x.team === num);
+  document.getElementById('overlay').style.display = 'block';
+  document.getElementById('profileContent').innerHTML = `
+    <h1 style="font-size:5rem; font-weight:800; letter-spacing:-4px; line-height:0.9">#${t.team}<br>${t.team_name}</h1>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:40px; margin-top:60px">
+      <div class="stat-box"><div class="stat-val">${t.epa.total_points.mean.toFixed(1)}</div><div class="stat-lbl">Total Offensive EPA</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--gold)">${t.epa.breakdown.auto_points.toFixed(1)}</div><div class="stat-lbl">Autonomous EPA</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--nexus)">#${t.district_rank || 'N/A'}</div><div class="stat-lbl">Previous District Rank</div></div>
+      <div class="stat-box"><div class="stat-val">${t.rank || '—'}</div><div class="stat-lbl">Current Event Rank</div></div>
+    </div>
+  `;
+}
+
+function showView(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('nav a').forEach(a => a.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.getElementById('nav-' + id).classList.add('active');
+  if (id === 'matches') renderMatches();
+  else renderGrids(id);
+}
+
+function closeProfile() { document.getElementById('overlay').style.display = 'none'; }
+init();
+</script>
+</body>
+</html>
