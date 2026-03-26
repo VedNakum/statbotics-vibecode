@@ -160,43 +160,62 @@ function renderGrids(viewId) {
 
 async function renderMatches() {
   const grid = document.getElementById('matchGrid');
-  grid.innerHTML = '';
+  if (!grid) return;
+  grid.innerHTML = '<div style="padding:20px; font-family:var(--mono)">FETCHING_LIVE_DATA...</div>';
+
+  const frag = document.createDocumentFragment();
 
   for (const nm of nexusMatches) {
-    if (!nm.label.includes("Qualification")) continue;
+    // Filter for Quals only (adjust if you want Playoffs too)
+    if (!nm.label || !nm.label.includes("Qualification")) continue;
     
     const qNum = nm.label.split(' ')[1];
     const card = document.createElement('div');
     card.className = 'match-card' + (nm.status === "Now queuing" ? " queuing" : "");
 
-    // Only fetch Win Prob if Statbotics has the match
+    // 1. Safe Score Retrieval
+    // Nexus often uses nm.alliances.red.score or nm.scores.red
+    const rScore = nm.alliances?.red?.score ?? nm.scores?.red ?? null;
+    const bScore = nm.alliances?.blue?.score ?? nm.scores?.blue ?? null;
+
+    // 2. Fetch Win Prob from Statbotics
     let winProbStr = "";
     try {
       const sRes = await fetch(`${PROXY}${encodeURIComponent(`${STAT_API}/match/${MATCH_EVENT}_qm${qNum}`)}`);
       const sData = await sRes.json();
-      if(sData && sData.epa_win_prob) winProbStr = `<span style="color:var(--gold)">WIN PROB: ${(sData.epa_win_prob*100).toFixed(0)}% RED</span>`;
-    } catch(e) {}
+      if(sData && sData.epa_win_prob) {
+        const prob = (sData.epa_win_prob * 100).toFixed(0);
+        winProbStr = `<span style="color:var(--gold)">WIN PROB: ${prob}% RED</span>`;
+      }
+    } catch(e) { /* Silent fail for prob */ }
 
-    const estTime = nm.times?.estimatedStartTime ? new Date(nm.times.estimatedStartTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : "TBD";
+    const estTime = nm.times?.estimatedStartTime 
+      ? new Date(nm.times.estimatedStartTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) 
+      : "TBD";
 
     card.innerHTML = `
       <div class="m-header"><span>${nm.label.toUpperCase()}</span>${winProbStr}</div>
       <div class="alliance red-side">
-        <div class="teams">${nm.redTeams.join(' ')}</div>
-        <div style="text-align:right; font-weight:900">${nm.redScore !== null ? nm.redScore : '-'}</div>
+        <div class="teams">${nm.redTeams?.join(' ') || '---'}</div>
+        <div style="text-align:right; font-weight:900">${rScore !== null ? rScore : '-'}</div>
       </div>
       <div class="alliance blue-side">
-        <div class="teams">${nm.blueTeams.join(' ')}</div>
-        <div style="text-align:right; font-weight:900">${nm.blueScore !== null ? nm.blueScore : '-'}</div>
+        <div class="teams">${nm.blueTeams?.join(' ') || '---'}</div>
+        <div style="text-align:right; font-weight:900">${bScore !== null ? bScore : '-'}</div>
       </div>
       <div class="nexus-footer">
         <span>EST_START: ${estTime}</span>
-        <span style="color:var(--nexus)">${nm.status.toUpperCase()}</span>
+        <span style="color:var(--nexus)">${(nm.status || 'STANDBY').toUpperCase()}</span>
       </div>
     `;
-    grid.appendChild(card);
+    frag.appendChild(card);
   }
+  
+  grid.innerHTML = '';
+  grid.appendChild(frag);
 }
+
+    
 
 function openProfile(num) {
   const t = eventTeams.find(x => x.team === num);
